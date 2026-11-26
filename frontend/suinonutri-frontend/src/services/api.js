@@ -92,7 +92,6 @@ export const criarProblemaCompleto = (payload) => requisicao('/problemas/complet
 });
 export const executarProblema = (id) => requisicao(`/problemas/${id}/executar`, { method: 'POST' });
 const media = (v) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : null);
-const DIA = 24 * 3600 * 1000;
 async function carregarBase(limite) {
     const problemas = (await listarProblemas()).sort((a, b) => b.id_problema - a.id_problema);
     const recentes = problemas.slice(0, limite);
@@ -112,6 +111,7 @@ function montarHistorico(base) {
         const economia = custoKg !== null && anterior ? ((anterior - custoKg) / anterior) * 100 : null;
         return {
             id: p.id_problema,
+            criadoEm: new Date(p.data_criacao).getTime(),
             data: new Date(p.data_criacao).toLocaleDateString('pt-BR'),
             codigo: `FOR-${String(p.id_problema).padStart(4, '0')}`,
             formula: p.nome,
@@ -125,41 +125,36 @@ export async function buscarHistorico() {
     const { problemas, base } = await carregarBase(50);
     return { total: problemas.length, itens: montarHistorico(base) };
 }
-export async function buscarResumo() {
-    const { problemas, base } = await carregarBase(30);
-    const historico = montarHistorico(base);
-    const agora = new Date();
-    const novasNoMes = problemas.filter((p) => {
-        const d = new Date(p.data_criacao);
-        return d.getMonth() === agora.getMonth() && d.getFullYear() === agora.getFullYear();
-    }).length;
-    // custo médio dos últimos 30 dias e dos 30 dias anteriores
-    const custosEntre = (de, ate) => base
-        .filter((b) => {
-            const t = new Date(b.p.data_criacao).getTime();
-            return b.custoKg !== null && t >= de && t < ate;
-        })
-        .map((b) => b.custoKg);
-    const custoMedioKg = media(custosEntre(Date.now() - 30 * DIA, Date.now() + DIA));
-    const custoAnterior = media(custosEntre(Date.now() - 60 * DIA, Date.now() - 30 * DIA));
+// Dados do Dashboard: carregados uma vez; o resumo de cada período é calculado em cima deles (sem nova chamada à API).
+export async function carregarDashboard() {
+    const { problemas, base } = await carregarBase(60);
+    return { problemas, base, historico: montarHistorico(base) };
+}
+// de/ate: instantes em ms (ate inclusive). O período anterior tem o mesmo tamanho e termina onde este começa.
+export function resumirPeriodo({ base, historico }, de, ate) {
+    const noPeriodo = (h) => h.criadoEm >= de && h.criadoEm <= ate;
+    const itens = historico.filter(noPeriodo);
+    const tamanho = ate - de;
+    const custosAnteriores = historico.filter((h) => h.custoKg !== null && h.criadoEm >= de - tamanho && h.criadoEm < de).map((h) => h.custoKg);
+    const custoMedioKg = media(itens.filter((h) => h.custoKg !== null).map((h) => h.custoKg));
+    const custoAnterior = media(custosAnteriores);
     const variacaoCusto = custoMedioKg !== null && custoAnterior !== null ? custoMedioKg - custoAnterior : null;
-    // evolução do custo: uma ração por ponto (as 10 últimas com resultado ótimo), da mais antiga para a mais nova
-    const evolucao = base
-        .filter((b) => b.custoKg !== null)
-        .sort((x, y) => new Date(x.p.data_criacao) - new Date(y.p.data_criacao))
+    // evolução do custo: uma ração por ponto (as 10 últimas com resultado ótimo do período), da mais antiga para a mais nova
+    const evolucao = itens
+        .filter((h) => h.custoKg !== null)
+        .sort((x, y) => x.criadoEm - y.criadoEm)
         .slice(-10)
-        .map((b) => ({
-            rotulo: new Date(b.p.data_criacao).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }),
-            valor: b.custoKg,
+        .map((h) => ({
+            rotulo: new Date(h.criadoEm).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }),
+            valor: h.custoKg,
         }));
     return {
-        totalFormulacoes: problemas.length,
-        novasNoMes,
-        economiaMedia: media(historico.map((h) => h.economia).filter((e) => e !== null)),
+        totalFormulacoes: itens.length,
+        economiaMedia: media(itens.map((h) => h.economia).filter((e) => e !== null)),
         custoMedioKg,
         variacaoCusto,
         evolucao,
-        historico: historico.slice(0, 5),
+        historico: itens.slice(0, 5),
     };
 }
 export const buscarModelo = (id) => requisicao(`/problemas/${id}/modelo`);
