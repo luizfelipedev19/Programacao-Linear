@@ -99,7 +99,11 @@ export function Resultado({ id, aoNavegar, aoSair }) {
                 continue;
             const item = mapa.get(sep.base) ?? { base: sep.base, unidade: unidade.get(r.nome) ?? '', min: null, max: null, obtido: r.valor_calculado, ok: true };
             item[sep.tipo] = r.valor_restricao;
-            item.ok = item.ok && r.atendida;
+            // resultados gravados antes da correção podem vir marcados como não atendidos por erro de arredondamento
+            // (3259,99998 contra 3260); por isso a tela também confere com tolerância proporcional ao valor
+            const tol = 1e-6 * Math.max(1, Math.abs(r.valor_restricao));
+            const dentro = r.sinal === '>=' ? r.valor_calculado >= r.valor_restricao - tol : r.sinal === '<=' ? r.valor_calculado <= r.valor_restricao + tol : Math.abs(r.valor_calculado - r.valor_restricao) <= tol;
+            item.ok = item.ok && Boolean(r.atendida || dentro);
             mapa.set(sep.base, item);
         }
         return [...mapa.values()];
