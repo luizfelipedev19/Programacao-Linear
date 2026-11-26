@@ -114,15 +114,19 @@ function verificarRestricoes(problema, valores) {
     let folga;
     let atendida;
 
+    // O solver trabalha com ponto flutuante: o erro cresce com o tamanho do número (3260 kcal/kg erra mais
+    // que 0,5 %), então a tolerância é relativa ao valor da restrição, e não um número fixo.
+    const tolerancia = TOLERANCIA * Math.max(1, Math.abs(restricao.valor));
+
     if (restricao.sinal === '<=') {
       folga = restricao.valor - valorCalculado;
-      atendida = folga >= -TOLERANCIA;
+      atendida = folga >= -tolerancia;
     } else if (restricao.sinal === '>=') {
       folga = valorCalculado - restricao.valor;
-      atendida = folga >= -TOLERANCIA;
+      atendida = folga >= -tolerancia;
     } else {
       folga = Math.abs(valorCalculado - restricao.valor);
-      atendida = folga <= TOLERANCIA;
+      atendida = folga <= tolerancia;
     }
 
     return {
