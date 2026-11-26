@@ -39,7 +39,7 @@ export function Relatorios({ aoSair, aoNavegar }) {
   }, [dados, periodo])
 
   const r = useMemo(() => {
-    // só as rações que deram certo têm receita para analisar
+    // só as rações com resultado ótimo têm receita para analisar
     const concluidas = itens
       .filter((i) => i.status === 'Concluída' && i.custoKg != null && i.variaveis.length > 0)
       .sort((a, b) => b.criadoEm - a.criadoEm)
@@ -92,7 +92,7 @@ export function Relatorios({ aoSair, aoNavegar }) {
   }, [fa, fb])
 
   function baixarCsv() {
-    if (r.n === 0) return avisos.erro('Não há rações que deram certo neste período para exportar.')
+    if (r.n === 0) return avisos.erro('Não há rações com resultado ótimo neste período para exportar.')
     const linhas = [['Ingrediente', 'Quantidade média a cada 100 kg (kg)', 'Parte do custo (%)', 'Usado em quantas rações']]
     for (const i of [...r.porPeso].sort((a, b) => b.peso - a.peso)) {
       linhas.push([i.nome, num(i.peso, 2), i.temCusto ? num(i.parte, 2) : '', `${i.usos} de ${r.n}`])
@@ -149,7 +149,7 @@ export function Relatorios({ aoSair, aoNavegar }) {
         {semDados && (
           <div className="card-branco">
             <div className="vazio">
-              <p>Ainda não há rações que deram certo neste período para analisar.</p>
+              <p>Ainda não há rações com resultado ótimo neste período para analisar.</p>
               <button className="btn-topo" onClick={() => aoNavegar('nova')}><span className="mais">+</span> Fazer minha primeira otimização</button>
             </div>
           </div>
@@ -157,7 +157,7 @@ export function Relatorios({ aoSair, aoNavegar }) {
 
         {dados && !semDados && (
           <>
-            <p className="rel-resumo">Estas análises usam {plural(r.n, 'ração que deu certo', 'rações que deram certo')} ({rotuloPeriodo.toLowerCase()}).</p>
+            <p className="rel-resumo">Estas análises usam {plural(r.n, 'ração com resultado ótimo', 'rações com resultado ótimo')} ({rotuloPeriodo.toLowerCase()}).</p>
 
             <div className="dash-baixo">
               <section className="card-branco">
@@ -209,7 +209,7 @@ export function Relatorios({ aoSair, aoNavegar }) {
             <section className="card-branco bloco-tabela">
               <h2>Comparar duas rações</h2>
               {r.n < 2
-                ? <p className="rel-explica">Calcule pelo menos 2 rações que deram certo para poder compará-las.</p>
+                ? <p className="rel-explica">Calcule pelo menos 2 rações com resultado ótimo para poder compará-las.</p>
                 : (
                   <>
                     <p className="rel-explica no-print">Escolha duas rações para ver o que mudou de uma para a outra.</p>

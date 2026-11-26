@@ -4,7 +4,11 @@ import { Campo } from '../components/Campo'
 import { Ajuda } from '../components/Ajuda'
 import { useAvisos } from '../components/Avisos'
 import { criarProblemaCompleto, executarProblema, listarAlimentos, listarExigencias } from '../services/api'
-import { erroNumero, exigenciasPadrao, limitesPadrao, lerNumero, montarPayload } from '../services/formulacao'
+import { erroNumero, exigenciasPadrao as todasPadrao, limitesPadrao, lerNumero, montarPayload } from '../services/formulacao'
+import { getOcultas } from '../services/restricoesOcultas'
+
+// As restrições padrão que a pessoa excluiu na tela Restrições não entram na lista de sugeridas.
+const exigenciasPadrao = () => todasPadrao().filter((e) => !getOcultas().includes(e.chave))
 
 // Cada ingrediente do cadastro vira uma linha (desmarcada) da formulação.
 const deAlimento = (a) => {
@@ -200,7 +204,7 @@ export function NovaOtimizacao({ aoSair, aoNavegar, aoConcluir }) {
         'Na etapa 3, marque as exigências nutricionais que a ração precisa cumprir, como proteína e energia. Marque pelo menos uma.',
         'Quando terminar, toque no botão verde "Calcular ração de menor custo".',
         'O sistema mostra quanto de cada ingrediente usar para gastar o menos possível.',
-      ]} dica={'Se aparecer "Sem solução", tente marcar mais ingredientes ou deixar as exigências mais folgadas. Ingredientes e exigências são cadastrados nas telas "Ingredientes" e "Restrições".'} />
+      ]} dica={'Se aparecer "Inviável", tente marcar mais ingredientes ou deixar as exigências mais folgadas. Ingredientes e exigências são cadastrados nas telas "Ingredientes" e "Restrições".'} />
 
       <Secao guia="nova-nome" numero="1" titulo="Nome da formulação" completa={nomeOk} resumo={nome || 'sem nome'} aberta={abertas.nome} aoAlternar={() => alternar('nome')}>
         <input className="texto" value={nome} placeholder="Ex.: Ração suínos 30 a 60 kg" onChange={(e) => setNome(e.target.value)} maxLength={100} />
@@ -266,6 +270,7 @@ export function NovaOtimizacao({ aoSair, aoNavegar, aoConcluir }) {
         <button type="button" className="link-tabela no-print" style={{ margin: '0 0 10px' }} onClick={() => aoNavegar('restricoes')}>Gerenciar restrições cadastradas →</button>
         <p className="dica">Quanto a ração precisa ter de cada nutriente. Marque pelo menos uma. Desmarque as que não quiser usar nesta ração, deixe em branco o que não tem limite ou adicione outras.</p>
         {exigencias.every((x) => x.usar === false) && <div className="vazio">Nenhuma exigência marcada. Marque pelo menos uma para poder calcular.</div>}
+        {exigencias.length === 0 && <p className="dica">Não há restrições na lista. Cadastre uma na tela Restrições ou use "Restaurar padrões" lá.</p>}
         {exigencias.map((e, i) => (
           <div key={e.chave} className={`exi-bloco ${e.usar === false ? 'off' : ''}`}>
             <div className="exi">

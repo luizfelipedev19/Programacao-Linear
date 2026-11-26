@@ -5,6 +5,7 @@ import { Ajuda } from '../components/Ajuda'
 import { useAvisos } from '../components/Avisos'
 import { atualizarExigencia, criarExigencia, excluirExigencia, listarAlimentos, listarExigencias } from '../services/api'
 import { erroNumero, exigenciasPadrao, lerNumero } from '../services/formulacao'
+import { getOcultas, ocultarPadrao, reexibirPadrao, restaurarPadroes } from '../services/restricoesOcultas'
 
 const NUTRIENTES = {
   proteina: { rotulo: 'Proteína', unidade: '%' },
@@ -17,14 +18,16 @@ const LIMITE = { proteina: 100, energia: 10000, fosforo: 100, calcio: 100, lisin
 const vazio = { tipo: 'proteina', nome: 'Proteína', unidade: '%', min: '', max: '', teores: {} }
 const num = (v) => (v === null || v === undefined ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: 4 }))
 
-// As 5 restrições que já existem no sistema aparecem sempre. Se você cadastrou uma do mesmo nutriente, ela
-// substitui a padrão (igual à tela Nova Otimização); excluir a cadastrada volta ao padrão.
-function montarLinhas(salvas) {
-  const padrao = exigenciasPadrao().map((d) => {
+// As 5 restrições que já existem no sistema aparecem, a menos que a pessoa as tenha excluído. Se você cadastrou
+// uma do mesmo nutriente, ela substitui a padrão (igual à tela Nova Otimização); "Voltar ao padrão" apaga a cadastrada.
+function montarLinhas(salvas, ocultas) {
+  const padrao = exigenciasPadrao().flatMap((d) => {
     const s = salvas.find((x) => x.nutriente === d.chave)
-    return s
-      ? { ...s, padrao: false }
-      : { id_exigencia: null, nome: d.rotulo, unidade: d.unidade, nutriente: d.chave, minimo: lerNumero(d.min), maximo: lerNumero(d.max), teores: null, padrao: true }
+    if (s)
+      return [{ ...s, padrao: false }]
+    if (ocultas.includes(d.chave))
+      return []
+    return [{ id_exigencia: null, nome: d.rotulo, unidade: d.unidade, nutriente: d.chave, minimo: lerNumero(d.min), maximo: lerNumero(d.max), teores: null, padrao: true }]
   })
   return [...padrao, ...salvas.filter((x) => !x.nutriente).map((x) => ({ ...x, padrao: false }))]
 }
@@ -32,6 +35,7 @@ function montarLinhas(salvas) {
 export function Restricoes({ aoSair, aoNavegar }) {
   const avisos = useAvisos()
   const [lista, setLista] = useState(null)
+  const [ocultas, setOcultas] = useState(getOcultas)
   const [ingredientes, setIngredientes] = useState([])
   const [form, setForm] = useState(null) // null = fechado | { id?, tipo, nome, unidade, min, max, teores }
   const [tentou, setTentou] = useState(false)
@@ -94,6 +98,7 @@ export function Restricoes({ aoSair, aoNavegar }) {
     try {
       if (form.id) await atualizarExigencia(form.id, dados)
       else await criarExigencia(dados)
+      if (dados.nutriente) { reexibirPadrao(dados.nutriente); setOcultas(getOcultas()) } // uma restrição cadastrada volta a aparecer
       avisos.sucesso(form.id ? 'Restrição atualizada.' : 'Restrição cadastrada.')
       setForm(null)
       await carregar()
@@ -104,19 +109,38 @@ export function Restricoes({ aoSair, aoNavegar }) {
     }
   }
 
+  // Tira a restrição da lista: apaga a cadastrada (se houver) e, se for de um nutriente padrão, esconde a padrão.
   async function excluir(r) {
-    if (!window.confirm(r.nutriente ? `Voltar "${r.nome}" ao valor padrão do sistema?` : `Excluir a restrição "${r.nome}"?`)) return
+    if (!window.confirm(`Excluir a restrição "${r.nome}"?`)) return
     try {
-      await excluirExigencia(r.id_exigencia)
-      avisos.sucesso(r.nutriente ? 'Restrição voltou ao padrão.' : 'Restrição excluída.')
+      if (r.id_exigencia) await excluirExigencia(r.id_exigencia)
+      if (r.nutriente) { ocultarPadrao(r.nutriente); setOcultas(getOcultas()) }
+      avisos.sucesso('Restrição excluída.')
       await carregar()
     } catch (err) {
       avisos.erro(err.message)
     }
   }
 
+  async function voltarAoPadrao(r) {
+    if (!window.confirm(`Voltar "${r.nome}" ao valor padrão do sistema?`)) return
+    try {
+      await excluirExigencia(r.id_exigencia)
+      avisos.sucesso('Restrição voltou ao padrão.')
+      await carregar()
+    } catch (err) {
+      avisos.erro(err.message)
+    }
+  }
+
+  function restaurar() {
+    restaurarPadroes()
+    setOcultas([])
+    avisos.sucesso('As restrições padrão voltaram à lista.')
+  }
+
   const erroTipoPadrao = form && form.tipo !== 'outro'
-  const linhas = lista === null ? null : montarLinhas(lista)
+  const linhas = lista === null ? null : montarLinhas(lista, ocultas)
 
   return (
     <Shell ativo="restricoes" aoNavegar={aoNavegar} aoSair={aoSair}>
@@ -126,6 +150,7 @@ export function Restricoes({ aoSair, aoNavegar }) {
           <p className="sub">As exigências nutricionais (mínimo e máximo de cada nutriente) usadas nas otimizações. As marcadas como "padrão" já vêm no sistema; edite os valores ou cadastre outras. Você também pode criá-las na hora, em Nova Otimização.</p>
         </div>
         <div className="cab-acoes-sempre">
+          {!form && ocultas.length > 0 && <button className="btn-sec" onClick={restaurar}>Restaurar padrões</button>}
           {!form && <button className="btn-topo" data-guia="rest-nova" onClick={abrirNovo}><span className="mais">+</span> Nova restrição</button>}
         </div>
       </div>
@@ -133,6 +158,7 @@ export function Restricoes({ aoSair, aoNavegar }) {
       <Ajuda passos={[
         'Restrições (ou exigências nutricionais) dizem quanto de cada nutriente a ração precisa ter. Exemplo: proteína de 15,5 a 16.',
         'As que têm a etiqueta "padrão" já vêm prontas. Para mudar os números, toque em "Editar".',
+        'Para tirar uma restrição da lista, toque em "Excluir". Se mudar de ideia, use "Restaurar padrões".',
         'Para criar outra (como fibra), toque em "Nova restrição" e escolha "Outro nutriente".',
         'Depois, na tela "Nova Otimização", você marca quais delas quer usar em cada ração.',
       ]} dica="Mínimo é o menos que a ração pode ter. Máximo é o mais que ela pode ter. Se não houver limite, deixe em branco." />
@@ -201,7 +227,8 @@ export function Restricoes({ aoSair, aoNavegar }) {
                     <td>{r.nutriente ? 'Teores do cadastro de ingredientes' : `Teores informados (${Object.keys(r.teores ?? {}).length})`}</td>
                     <td className="acoes">
                       <button className="btn-mini" onClick={() => abrirEdicao(r)}>Editar</button>
-                      {!r.padrao && <button className="btn-mini perigo" onClick={() => excluir(r)}>{r.nutriente ? 'Voltar ao padrão' : 'Excluir'}</button>}
+                      {!r.padrao && r.nutriente && <button className="btn-mini" onClick={() => voltarAoPadrao(r)}>Voltar ao padrão</button>}
+                      <button className="btn-mini perigo" onClick={() => excluir(r)}>Excluir</button>
                     </td>
                   </tr>
                 ))}

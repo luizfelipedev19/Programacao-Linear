@@ -552,3 +552,7 @@ html[data-contraste="alto"] a, html[data-contraste="alto"] .link-tabela, html[da
 .btn-perigo:disabled { opacity: .7; cursor: wait; }
 html[data-contraste="alto"] .config-dica { color: #000; }
 html[data-contraste="alto"] .btn-perigo { background: #000; border: 2px solid #000; }
+
+/* ===== Por que essa receita? ===== */
+.porque { margin: 8px 0 0; padding-left: 1.25rem; display: grid; gap: 10px; line-height: 1.5; }
+.porque li { font-size: 1rem; }

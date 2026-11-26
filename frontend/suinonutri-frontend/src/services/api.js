@@ -143,7 +143,7 @@ export async function buscarResumo() {
     const custoMedioKg = media(custosEntre(Date.now() - 30 * DIA, Date.now() + DIA));
     const custoAnterior = media(custosEntre(Date.now() - 60 * DIA, Date.now() - 30 * DIA));
     const variacaoCusto = custoMedioKg !== null && custoAnterior !== null ? custoMedioKg - custoAnterior : null;
-    // evolução do custo: uma ração por ponto (as 10 últimas que deram certo), da mais antiga para a mais nova
+    // evolução do custo: uma ração por ponto (as 10 últimas com resultado ótimo), da mais antiga para a mais nova
     const evolucao = base
         .filter((b) => b.custoKg !== null)
         .sort((x, y) => new Date(x.p.data_criacao) - new Date(y.p.data_criacao))

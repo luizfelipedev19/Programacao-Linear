@@ -27,6 +27,43 @@ function situacao(n) {
     return { classe: 'ok', texto: '✓ Dentro da faixa' };
 }
 
+const fracao = (v) => (v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' %';
+const faixaTexto = (min, max) => (min != null && max != null ? `${num(min)} a ${num(max)}` : min != null ? `mínimo ${num(min)}` : `máximo ${num(max)}`);
+
+// O que a formulação usou, para explicar um resultado inviável: os ingredientes (preço e limite) e as exigências.
+// Como as frações somam 1, a ração nunca passa do maior teor entre os ingredientes nem fica abaixo do menor:
+// se a exigência pede mais (ou menos) que isso, ela sozinha já torna o problema impossível.
+function resumirUso(modelo) {
+    const restricoes = modelo.restricoes ?? [];
+    const ingredientes = modelo.variaveis.map((v) => {
+        const limites = restricoes.filter((r) => r.unidade === 'fração' && Object.keys(r.coeficientes ?? {}).length === 1 && r.coeficientes[v.nome] != null);
+        const partes = limites.map((r) => (r.sinal === '=' ? `fixo em ${fracao(r.valor)}` : r.sinal === '>=' ? `mínimo ${fracao(r.valor)}` : `máximo ${fracao(r.valor)}`));
+        return { nome: v.nome, preco: v.coeficiente_objetivo, limite: partes.join(' · ') || '—' };
+    });
+    const mapa = new Map();
+    for (const r of restricoes) {
+        if (r.unidade === 'fração')
+            continue;
+        const sep = separarLimite(r.nome);
+        if (!sep)
+            continue;
+        const item = mapa.get(sep.base) ?? { base: sep.base, unidade: r.unidade ?? '', min: null, max: null, teores: modelo.variaveis.map((v) => r.coeficientes?.[v.nome] ?? 0) };
+        item[sep.tipo] = r.valor;
+        mapa.set(sep.base, item);
+    }
+    const exigencias = [...mapa.values()].map((n) => {
+        const maior = Math.max(...n.teores);
+        const menor = Math.min(...n.teores);
+        const motivo = n.min != null && n.min > maior + 1e-9
+            ? `Nenhum ingrediente chega a ${num(n.min)}: o maior teor é ${num(maior)}.`
+            : n.max != null && n.max < menor - 1e-9
+                ? `Todos os ingredientes têm pelo menos ${num(menor)}, acima do máximo de ${num(n.max)}.`
+                : '';
+        return { ...n, maior, motivo };
+    });
+    return { ingredientes, exigencias };
+}
+
 export function Resultado({ id, aoNavegar, aoSair }) {
     const avisos = useAvisos();
     const aoVoltar = () => aoNavegar('dashboard');
@@ -46,6 +83,8 @@ export function Resultado({ id, aoNavegar, aoSair }) {
     const unidade = new Map(modelo?.restricoes.map((r) => [r.nome, r.unidade]));
     const itens = (res?.variaveis ?? []).filter((v) => v.valor > 1e-6).sort((a, b) => b.valor - a.valor);
     const otimo = res?.status === 'OTIMO' && res.valor_objetivo != null;
+    const uso = res && !otimo && modelo ? resumirUso(modelo) : null;
+    const impossiveis = uso ? uso.exigencias.filter((e) => e.motivo) : [];
     // abaixo de 1 kg mostra em gramas (0,07 kg -> 70 g), mais fácil de pesar e de entender
     const qtd = (v) => (v < 1 ? { n: num(v * 1000, v * 1000 < 10 ? 1 : 0), u: 'g' } : { n: num(v), u: 'kg' });
 
@@ -65,6 +104,28 @@ export function Resultado({ id, aoNavegar, aoSair }) {
         }
         return [...mapa.values()];
     })();
+
+    // "Por que essa receita?": explica o resultado com os próprios números dele (nada fixo para um exemplo).
+    const porque = (() => {
+        if (!otimo || !modelo || itens.length === 0)
+            return null;
+        const maior = itens[0];
+        const precosUsados = itens.map((i) => preco.get(i.nome) ?? 0).sort((a, b) => a - b);
+        const posicao = precosUsados.indexOf(preco.get(maior.nome) ?? 0) + 1;
+        const noMinimo = nutrientes.filter((n) => n.min != null && perto(n.obtido, n.min)).map((n) => n.base);
+        const noLimiteIng = (res.restricoes ?? []).flatMap((r) => {
+            if (unidade.get(r.nome) !== 'fração' || !perto(r.valor_calculado, r.valor_restricao))
+                return [];
+            const m = r.nome.match(/^(.*) (fix[oa]|m[ií]nim[oa]|m[aá]xim[oa])$/i);
+            if (!m)
+                return [];
+            const tipo = m[2].toLowerCase();
+            return [`${m[1]} (${tipo.startsWith('fix') ? 'fixo em' : /^m[ií]n/.test(tipo) ? 'mínimo de' : 'máximo de'} ${fracao(r.valor_restricao)})`];
+        });
+        const fora = (modelo.variaveis ?? []).map((v) => v.nome).filter((n) => !itens.some((i) => i.nome === n));
+        return { maior, posicao, total: itens.length, noMinimo, noLimiteIng, fora };
+    })();
+    const juntar = (l) => (l.length <= 1 ? l.join('') : `${l.slice(0, -1).join(', ')} e ${l[l.length - 1]}`);
 
     useEffect(() => parar, []);
     function ouvirReceita() {
@@ -118,11 +179,55 @@ export function Resultado({ id, aoNavegar, aoSair }) {
 
       {res && !otimo && (<div className="erro">
           {res.status === 'INVIAVEL'
-                ? 'Não existe uma ração que atenda a todas as exigências com esses ingredientes. Tente liberar mais ingredientes, aumentar os limites máximos ou ampliar a faixa das exigências.'
+                ? 'Resultado inviável: não existe uma ração que atenda a todas as exigências com esses ingredientes. Veja abaixo o que foi usado. Tente liberar mais ingredientes, aumentar os limites máximos ou ampliar a faixa das exigências.'
                 : res.status === 'ILIMITADO'
                     ? 'O cálculo não encontrou um limite para o custo. Revise os dados informados.'
                     : 'Não foi possível calcular essa formulação. Revise os dados e tente de novo.'}
         </div>)}
+
+      {uso && (<>
+          <div className="secao">
+            <h2>Ingredientes usados</h2>
+            <p className="dica">Estes foram os {uso.ingredientes.length} ingredientes desta formulação, com o preço de 1 kg e o limite de cada um na ração.</p>
+            <div className="tabela-wrap">
+              <table>
+                <thead><tr><th style={{ textAlign: 'left' }}>Ingrediente</th><th>Preço (por kg)</th><th>Limite na ração</th></tr></thead>
+                <tbody>
+                  {uso.ingredientes.map((i) => (<tr key={i.nome}>
+                    <td style={{ textAlign: 'left' }}>{i.nome}</td>
+                    <td>{brl(i.preco ?? 0)}</td>
+                    <td>{i.limite}</td>
+                  </tr>))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="secao conferencia">
+            <h2>Exigências nutricionais usadas</h2>
+            {impossiveis.length > 0
+                ? <p className="resumo-exi fora">✗ {impossiveis.length === 1 ? 'Esta exigência não pode ser cumprida' : `${impossiveis.length} exigências não podem ser cumpridas`} com estes ingredientes.</p>
+                : <p className="dica">Cada exigência, sozinha, pode ser cumprida. O problema está na combinação delas com os limites dos ingredientes: tente ampliar as faixas ou liberar mais ingredientes.</p>}
+            {uso.exigencias.length === 0
+                ? <p className="dica">Nenhuma exigência nutricional foi usada nesta formulação.</p>
+                : (<div className="tabela-wrap">
+                  <table>
+                    <thead><tr><th style={{ textAlign: 'left' }}>Nutriente</th><th>Exigido</th><th>Maior teor entre os ingredientes</th><th>Situação</th></tr></thead>
+                    <tbody>
+                      {uso.exigencias.map((e) => (<tr key={e.base}>
+                        <td style={{ textAlign: 'left' }}>{e.base}</td>
+                        <td>{faixaTexto(e.min, e.max)} {e.unidade}</td>
+                        <td>{num(e.maior)} {e.unidade}</td>
+                        <td>{e.motivo
+                            ? <span className="situacao fora" title={e.motivo}>✗ Impossível</span>
+                            : <span className="situacao ok">✓ Possível</span>}
+                          {e.motivo && <div className="dica">{e.motivo}</div>}</td>
+                      </tr>))}
+                    </tbody>
+                  </table>
+                </div>)}
+          </div>
+        </>)}
 
       {otimo && res && (<>
           <section className="custos">
@@ -215,6 +320,17 @@ export function Resultado({ id, aoNavegar, aoSair }) {
                   <p className="dica">"No limite" é esperado: a ração de menor custo usa o mínimo exigido de cada nutriente, sem gastar a mais.</p>
                 </>)}
           </div>
+          {porque && (<div className="secao porque-secao">
+            <h2>Por que essa receita?</h2>
+            <p className="dica">O sistema não escolhe a quantidade de cada ingrediente "no olho": ele procura a combinação de menor custo que cumpre todas as exigências. Neste resultado:</p>
+            <ul className="porque">
+              <li><b>{porque.maior.nome}</b> é o que mais entra, com {fracao(porque.maior.valor)} da ração. Ele custa {brl(preco.get(porque.maior.nome) ?? 0)} por kg ({porque.posicao === 1 ? 'o mais barato' : `o ${porque.posicao}º mais barato`} dos {porque.total} ingredientes usados). Com estas exigências, essa é a combinação mais barata.</li>
+              {porque.noMinimo.length > 0 && <li>As exigências <b>{juntar(porque.noMinimo)}</b> ficaram exatamente no mínimo. São elas que definem a receita: a ração mais barata usa só o necessário de cada nutriente.</li>}
+              {porque.noLimiteIng.length > 0 && <li>Estes ingredientes chegaram ao limite que você definiu: {juntar(porque.noLimiteIng)}.</li>}
+              {porque.fora.length > 0 && <li>Não entraram: {juntar(porque.fora)}. O sistema não precisou deles para cumprir as exigências com o menor custo.</li>}
+              <li>Se o preço de um ingrediente mudar, ou uma exigência que está no limite ficar mais alta, o sistema recalcula e a receita e o custo podem mudar.</li>
+            </ul>
+          </div>)}
         </>)}
 
       <button className="btn-nova" onClick={aoNova}>

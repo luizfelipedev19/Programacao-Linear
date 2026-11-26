@@ -5,7 +5,7 @@ const L = 520, A = 290, mEsq = 68, mDir = 24, mTopo = 18, mBase = 48
 export function GraficoCusto({ pontos }) {
   const validos = pontos.filter((p) => p.valor !== null)
   if (validos.length < 2) {
-    return <div className="vazio">Calcule pelo menos 2 rações que deram certo para ver como o custo mudou.</div>
+    return <div className="vazio">Calcule pelo menos 2 rações com resultado ótimo para ver como o custo mudou.</div>
   }
 
   const vals = validos.map((p) => p.valor)

@@ -89,7 +89,7 @@ export function Dashboard({ aoSair, aoNavegar, aoAbrir }) {
       <div className="dash-baixo">
         <section className="card-branco" data-guia="dash-grafico">
           <h2>Como o custo mudou</h2>
-          <p className="sub-grafico">Cada ponto é uma ração que deu certo (reais por kg). Quanto mais baixo, mais barata.</p>
+          <p className="sub-grafico">Cada ponto é uma ração com resultado ótimo (reais por kg). Quanto mais baixo, mais barata.</p>
           {resumo ? <GraficoCusto pontos={resumo.evolucao} /> : <div className="vazio">Carregando…</div>}
           {resumo && <p className="nota-grafico">{resumoEvolucao(resumo.evolucao)}</p>}
         </section>

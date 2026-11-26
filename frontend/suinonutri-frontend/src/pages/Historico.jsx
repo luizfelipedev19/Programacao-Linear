@@ -44,16 +44,16 @@ export function Historico({ aoSair, aoNavegar, aoAbrir }) {
 
       <Ajuda passos={[
         'Aqui ficam todas as rações que você já calculou, da mais nova para a mais antiga.',
-        'Para achar uma ração, digite o nome na busca ou escolha uma situação (por exemplo, "Sem solução").',
+        'Para achar uma ração, digite o nome na busca ou escolha uma situação (por exemplo, "Inviável").',
         'Toque em uma linha para ver a receita completa.',
         'O botão "Excluir" apaga a ração da lista. Isso não pode ser desfeito.',
-      ]} dica={'"Sem solução" quer dizer que não existe ração que cumpra todas as exigências com os ingredientes escolhidos. Tente marcar mais ingredientes ou folgar os limites.'} />
+      ]} dica={'"Inviável" quer dizer que não existe ração que cumpra todas as exigências com os ingredientes escolhidos. Tente marcar mais ingredientes ou folgar os limites.'} />
 
       <section className="card-branco" data-guia="hist-lista">
         <div className="filtros">
           <input className="texto busca" placeholder="Buscar por nome ou código…" value={busca} onChange={(e) => setBusca(e.target.value)} />
           <select className="texto" value={filtro} onChange={(e) => setFiltro(e.target.value)} aria-label="Filtrar por situação">
-            {['Todos', 'Concluída', 'Em análise', 'Sem solução'].map((o) => <option key={o} value={o}>{o === 'Concluída' ? 'Deu certo' : o}</option>)}
+            {['Todos', 'Concluída', 'Em análise', 'Sem solução'].map((o) => <option key={o} value={o}>{o === 'Concluída' ? 'Ótimo' : o === 'Sem solução' ? 'Inviável' : o}</option>)}
           </select>
         </div>
 
